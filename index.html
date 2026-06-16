@@ -399,6 +399,16 @@ body {
   <div id="game-screen">
     <!-- 状态栏 -->
     <div id="status-bar">
+      <div class="stat">
+        <span class="icon">⭐</span>
+        <span class="label">等级</span>
+        <span class="value" id="stat-level">Lv.1</span>
+      </div>
+      <div class="stat">
+        <span class="icon">✨</span>
+        <span class="label">经验</span>
+        <span class="value" id="stat-exp">0/100</span>
+      </div>
       <div class="stat hp">
         <span class="icon">❤️</span>
         <span class="label">生命</span>
@@ -422,6 +432,13 @@ body {
       </div>
     </div>
 
+    <!-- 装备栏 -->
+    <div id="equip-bar" style="display:flex;gap:8px;font-size:0.75rem;color:var(--text-dim);justify-content:center;flex-wrap:wrap;">
+      <span>⚔️ 武器：<b id="equip-weapon" style="color:var(--gold-dim);">无</b></span>
+      <span>🛡️ 护甲：<b id="equip-armor" style="color:var(--gold-dim);">无</b></span>
+      <span>💍 饰品：<b id="equip-accessory" style="color:var(--gold-dim);">无</b></span>
+    </div>
+
     <!-- 故事文字 -->
     <div id="story-box">
       <div id="story-text"></div>
@@ -440,7 +457,10 @@ body {
       <div id="battle-log"></div>
       <div id="battle-actions">
         <button class="battle-btn" data-action="attack">🗡 攻击</button>
-        <button class="battle-btn" data-action="item">🧪 使用物品</button>
+        <button class="battle-btn" data-action="heavy">💥 重击</button>
+        <button class="battle-btn" data-action="defend">🛡️ 防御</button>
+        <button class="battle-btn" data-action="heal">💚 治疗</button>
+        <button class="battle-btn" data-action="item">🧪 物品</button>
         <button class="battle-btn" data-action="flee">🏃 逃跑</button>
       </div>
     </div>
@@ -486,7 +506,10 @@ const DEFAULT_STATE = {
   atk: 5, baseAtk: 5,
   gold: 0,
   keys: 0,
-  inventory: [],   // { id, name, desc, usable, effect }
+  level: 1, exp: 0,   // 等级 & 经验值
+  equipment: { weapon: null, armor: null, accessory: null }, // 装备槽位
+  skills: { heavyStrike: true, defend: false, heal: false },   // 技能解锁（防御Lv3，治疗Lv5）
+  inventory: [],   // { id, name, desc, usable, effect, slot? }
   flags: {},       // 标记：hasSword, killedGuard, solvedPuzzle 等
   turnCount: 0,
 };
@@ -500,24 +523,68 @@ let battleActive = false;
 // ==================== 物品定义 ====================
 const ITEMS = {
   health_potion:  { id:'health_potion',  name:'生命药水',   desc:'恢复 25 点生命', usable:true, effect:s=>{ s.hp=Math.min(s.maxHp,s.hp+25); return '喝下生命药水，恢复了 25 点生命！'; }},
-  iron_sword:     { id:'iron_sword',     name:'铁剑',        desc:'攻击力 +5',       usable:true, effect:s=>{ if(s.flags.hasSword) return '你已经装备了武器。'; s.atk+=5; s.flags.hasSword=true; return '装备了铁剑，攻击力 +5！'; }},
+  iron_sword:     { id:'iron_sword',     name:'铁剑',        desc:'攻击力 +5',       usable:true, slot:'weapon', effect:s=>{ return equipItem(s,'iron_sword',5,0); }},
+  iron_armor:     { id:'iron_armor',     name:'铁甲',        desc:'最大生命 +30',    usable:true, slot:'armor', effect:s=>{ return equipItem(s,'iron_armor',0,30); }},
+  lucky_ring:     { id:'lucky_ring',     name:'幸运戒指',    desc:'战斗中概率闪避',  usable:true, slot:'accessory', effect:s=>{ return equipItem(s,'lucky_ring',0,0); }},
   old_key:        { id:'old_key',        name:'生锈的钥匙',  desc:'也许能打开某扇门', usable:false },
   gold_pouch:     { id:'gold_pouch',     name:'金币袋',      desc:'装有 50 枚金币',  usable:true, effect:s=>{ s.gold+=50; return '打开金币袋，获得了 50 金币！'; }},
   ancient_amulet: { id:'ancient_amulet', name:'古老护符',    desc:'散发着微弱的光芒……', usable:false },
   boss_key:       { id:'boss_key',       name:'暗影钥匙',    desc:'通往地牢最深处的钥匙', usable:false },
+  time_cube:      { id:'time_cube',      name:'时空魔方',    desc:'扭曲时空，回到初始之地', usable:true, effect:s=>{ s._pendingTeleport='cell_start'; return '🌀 时空魔方裂开一道裂缝，将你卷入其中……'; }},
 };
 
 // ==================== 敌人定义 ====================
 const ENEMIES = {
-  skeleton: { name:'骷髅兵',     hp:20, atk:4,  gold:15, drop:null,    icon:'💀' },
-  guard:    { name:'地牢守卫',   hp:35, atk:8,  gold:30, drop:'old_key', icon:'🛡️' },
-  shadow:   { name:'暗影领主',   hp:55, atk:14, gold:80, drop:'boss_key',icon:'👁️' },
+  giant_rat: { name:'巨型鼠',   hp:10, atk:3,  exp:15, gold:5,  drop:null,          icon:'🐀' },
+  skeleton:  { name:'骷髅兵',   hp:20, atk:4,  exp:30, gold:15, drop:null,          icon:'💀' },
+  ahuang:    { name:'阿黄',     hp:20, atk:6,  exp:35, gold:20, drop:'time_cube',   icon:'🐕' },
+  cultist:   { name:'邪教徒',   hp:30, atk:12, exp:50, gold:25, drop:'gold_pouch',  icon:'🧙' },
+  servant:   { name:'暗影仆从', hp:25, atk:7,  exp:40, gold:20, drop:'health_potion',icon:'🕯️' },
+  guard:     { name:'地牢守卫', hp:35, atk:8,  exp:60, gold:30, drop:'old_key',     icon:'🛡️' },
+  gargoyle:  { name:'石像鬼',   hp:40, atk:10, exp:70, gold:40, drop:'ancient_amulet',icon:'🗿' },
+  shadow:    { name:'暗影领主', hp:55, atk:14, exp:150,gold:80, drop:'boss_key',    icon:'👁️' },
 };
 
 // ==================== 工具函数 ====================
+function equipItem(s, itemId, atkBonus, hpBonus) {
+  const item = ITEMS[itemId];
+  const slot = item.slot;
+  const oldEquipped = s.equipment[slot];
+  // 卸下旧装备
+  if (oldEquipped && oldEquipped !== itemId) {
+    const oldItem = ITEMS[oldEquipped];
+    if (oldItem) {
+      if (oldItem.slot === 'weapon') s.atk -= 5;
+      if (oldItem.slot === 'armor') { s.maxHp -= 30; s.hp = Math.min(s.hp, s.maxHp); }
+    }
+  }
+  // 装上新的（防止重复装备同一件）
+  if (oldEquipped === itemId) return '已经装备了【' + item.name + '】。';
+  s.equipment[slot] = itemId;
+  if (slot === 'weapon') { s.atk += atkBonus; s.flags.hasSword = true; }
+  if (slot === 'armor') { s.maxHp += hpBonus; s.hp += hpBonus; }
+  return '装备了【' + item.name + '】！' + (atkBonus ? ' ATK+' + atkBonus : '') + (hpBonus ? ' 最大生命+' + hpBonus : '');
+}
+
+function gainExp(s, amount) {
+  s.exp += amount;
+  const needed = s.level * 100;
+  if (s.exp >= needed && s.level < 10) {
+    s.exp -= needed;
+    s.level++;
+    s.maxHp += 10; s.hp += 10;
+    s.atk += 2;
+    // 新技能解锁
+    if (s.level >= 3) s.skills.defend = true;
+    if (s.level >= 5) s.skills.heal = true;
+    return true; // 升级了
+  }
+  return false;
+}
+
 function initEnemy(ename) {
   const e = ENEMIES[ename];
-  return { name:e.name, hp:e.hp, maxHp:e.hp, atk:e.atk, gold:e.gold, drop:e.drop, icon:e.icon, id:ename };
+  return { name:e.name, hp:e.hp, maxHp:e.hp, atk:e.atk, exp:e.exp, gold:e.gold, drop:e.drop, icon:e.icon, id:ename };
 }
 
 function addItem(itemId) {
@@ -601,6 +668,8 @@ $('story-box').addEventListener('click', skipTyping);
 
 // ==================== 状态栏更新 ====================
 function updateStatusBar() {
+  $('stat-level').textContent = 'Lv.' + gameState.level;
+  $('stat-exp').textContent = gameState.exp + '/' + (gameState.level * 100);
   $('stat-hp').textContent = gameState.hp;
   $('stat-atk').textContent = gameState.atk;
   $('stat-gold').textContent = gameState.gold;
@@ -611,6 +680,14 @@ function updateStatusBar() {
   } else {
     $('hp-bar').style.background = 'linear-gradient(90deg, var(--red), var(--red-bright))';
   }
+  // 装备栏
+  const eq = gameState.equipment;
+  $('equip-weapon').textContent = eq.weapon ? ITEMS[eq.weapon].name : '无';
+  $('equip-armor').textContent = eq.armor ? ITEMS[eq.armor].name : '无';
+  $('equip-accessory').textContent = eq.accessory ? ITEMS[eq.accessory].name : '无';
+  if (eq.weapon) $('equip-weapon').style.color = 'var(--gold)';
+  if (eq.armor) $('equip-armor').style.color = 'var(--gold)';
+  if (eq.accessory) $('equip-accessory').style.color = 'var(--gold)';
 }
 
 // ==================== 背包渲染 ====================
@@ -651,6 +728,13 @@ function useItem(itemId) {
   const msg = item.effect(gameState);
   updateStatusBar();
   addTempMessage(msg);
+  // 传送类道具
+  if (gameState._pendingTeleport) {
+    const target = gameState._pendingTeleport;
+    gameState._pendingTeleport = null;
+    setTimeout(() => goToScene(target), 1500);
+    return;
+  }
   renderInventory();
 }
 
@@ -673,9 +757,19 @@ function startBattle(enemyData) {
   enemyHp.textContent = `生命：${battleEnemy.hp} / ${battleEnemy.maxHp}`;
   addBattleLog(`⚡ ${battleEnemy.name} 出现了！准备战斗！`);
   $('battle-actions').style.display = 'flex';
-
-  // 禁用故事选项
+  // 根据等级显示/隐藏技能按钮
+  updateBattleButtons();
   choicesDiv.innerHTML = '';
+}
+
+function updateBattleButtons() {
+  const skillBtns = $('battle-actions').querySelectorAll('[data-action="heavy"],[data-action="defend"],[data-action="heal"]');
+  skillBtns.forEach(b => {
+    const a = b.dataset.action;
+    if (a === 'heavy') b.style.display = gameState.skills.heavyStrike ? '' : 'none';
+    if (a === 'defend') b.style.display = gameState.skills.defend ? '' : 'none';
+    if (a === 'heal') b.style.display = gameState.skills.heal ? '' : 'none';
+  });
 }
 
 function addBattleLog(msg) {
@@ -690,28 +784,68 @@ function updateEnemyDisplay() {
 }
 
 function playerAttack() {
-  const dmg = Math.max(1, gameState.atk + Math.floor(Math.random() * 5) - 2);
+  const base = gameState.atk + Math.floor(Math.random() * 5) - 2;
+  const dmg = Math.max(1, base);
   battleEnemy.hp -= dmg;
   addBattleLog(`🗡 你对 ${battleEnemy.name} 造成了 ${dmg} 点伤害！`);
   updateEnemyDisplay();
+  if (battleEnemy.hp <= 0) { endBattle(true); return; }
+  enemyTurn();
+}
 
-  if (battleEnemy.hp <= 0) {
-    endBattle(true);
-    return;
-  }
+function heavyStrike() {
+  // 消耗 15 HP 造成 2x 伤害
+  const cost = 15;
+  if (gameState.hp <= cost) { addBattleLog('⚠️ 生命不足，无法使用重击！（需要至少 15 HP）'); return; }
+  gameState.hp -= cost;
+  const dmg = Math.max(1, Math.floor(gameState.atk * 2 + Math.random() * 8 - 4));
+  battleEnemy.hp -= dmg;
+  addBattleLog(`💥 重击！消耗 15 HP，对 ${battleEnemy.name} 造成了 ${dmg} 点伤害！`);
+  updateStatusBar();
+  updateEnemyDisplay();
+  if (battleEnemy.hp <= 0) { endBattle(true); return; }
+  enemyTurn();
+}
+
+function defendAction() {
+  // 本回合减伤 50%
+  const dmg = Math.max(1, Math.floor((battleEnemy.atk + Math.random() * 4 - 2) * 0.5));
+  gameState.hp -= dmg;
+  addBattleLog(`🛡️ 防御姿态！${battleEnemy.name} 仅造成了 ${dmg} 点伤害（减伤 50%）`);
+  updateStatusBar();
+  if (gameState.hp <= 0) { endBattle(false); }
+}
+
+function healAction() {
+  const heal = 10 + gameState.level * 2;
+  gameState.hp = Math.min(gameState.maxHp, gameState.hp + heal);
+  addBattleLog(`💚 治疗了 ${heal} 点生命！（当前 HP: ${gameState.hp}/${gameState.maxHp}）`);
+  updateStatusBar();
   enemyTurn();
 }
 
 function enemyTurn() {
   if (battleEnemy.hp <= 0) { endBattle(true); return; }
+  // 暗影仆从闪避
+  if (battleEnemy.id === 'servant' && Math.random() < 0.25) {
+    addBattleLog(`💨 ${battleEnemy.name} 闪避了你的攻击间隙，先发制人！`);
+    const dmg = Math.max(1, battleEnemy.atk + Math.floor(Math.random() * 4) - 2);
+    gameState.hp -= dmg;
+    addBattleLog(`💥 ${battleEnemy.name} 对你造成了 ${dmg} 点伤害！`);
+    updateStatusBar();
+    if (gameState.hp <= 0) { endBattle(false); }
+    return;
+  }
+  // 幸运戒指闪避
+  if (gameState.equipment.accessory === 'lucky_ring' && Math.random() < 0.2) {
+    addBattleLog(`💍 幸运戒指发光！你闪避了 ${battleEnemy.name} 的攻击！`);
+    return;
+  }
   const dmg = Math.max(1, battleEnemy.atk + Math.floor(Math.random() * 4) - 2);
   gameState.hp -= dmg;
   addBattleLog(`💥 ${battleEnemy.name} 对你造成了 ${dmg} 点伤害！`);
   updateStatusBar();
-
-  if (gameState.hp <= 0) {
-    endBattle(false);
-  }
+  if (gameState.hp <= 0) { endBattle(false); }
 }
 
 function fleeBattle() {
@@ -730,7 +864,6 @@ function endBattle(result) {
   $('battle-actions').style.display = 'none';
 
   if (result === true) {
-    // 胜利
     addBattleLog(`✨ 你击败了 ${battleEnemy.name}！`);
     if (battleEnemy.gold > 0) {
       gameState.gold += battleEnemy.gold;
@@ -740,19 +873,26 @@ function endBattle(result) {
       addItem(battleEnemy.drop);
       addBattleLog(`📦 获得了【${ITEMS[battleEnemy.drop].name}】！`);
     }
+    // 经验值
+    if (battleEnemy.exp > 0) {
+      addBattleLog(`✨ 获得了 ${battleEnemy.exp} 点经验！`);
+      const leveled = gainExp(gameState, battleEnemy.exp);
+      if (leveled) {
+        addBattleLog(`🎉 升级了！现在是 Lv.${gameState.level}！（HP+10, ATK+2）`);
+        if (gameState.level === 3) addBattleLog(`🔓 解锁技能：【🛡️ 防御】`);
+        if (gameState.level === 5) addBattleLog(`🔓 解锁技能：【💚 治疗】`);
+      }
+    }
     updateStatusBar();
     battleArea.classList.remove('active');
     battleEnemy = null;
-    // 回到场景
     goToScene(gameState.scene + '_after_win');
   } else if (result === false) {
-    // 失败
     addBattleLog('💀 你被击倒了……意识逐渐模糊……');
     battleArea.classList.remove('active');
     battleEnemy = null;
     goToScene('ending_death');
   } else {
-    // 逃跑
     battleArea.classList.remove('active');
     battleEnemy = null;
     goToScene(gameState.scene + '_after_flee');
@@ -765,9 +905,11 @@ $('battle-actions').addEventListener('click', e => {
   const action = e.target.closest('button')?.dataset.action;
   if (!action) return;
   if (action === 'attack') playerAttack();
+  else if (action === 'heavy') heavyStrike();
+  else if (action === 'defend') defendAction();
+  else if (action === 'heal') healAction();
   else if (action === 'flee') fleeBattle();
   else if (action === 'item') {
-    // 打开背包让玩家选择
     invPanel.classList.toggle('active');
   }
 });
@@ -892,28 +1034,85 @@ const SCENES = {
 
   // ---- 走廊分支 ----
   corridor: {
-    text: `走廊在你面前分成三个方向。墙壁上的苔藓散发着幽幽蓝光，勉强能看清路。\n\n左边隐约是一扇厚重的铁门，门缝里透出微弱的金色光芒。右边传来金属碰撞的回声，空气也更炽热。正前方则通向一片更宽阔的空间，似乎有火光摇曳。`,
+    text: `走廊在你面前分成三个方向。墙壁上的苔藓散发着幽幽蓝光，勉强能看清路。\n\n左边隐约是一扇厚重的铁门，门缝里透出微弱的金色光芒。右边传来金属碰撞的回声，空气也更炽热。正前方则通向一片更宽阔的空间，似乎有火光摇曳。\n\n角落传来窸窸窣窣的声响……`,
     choices: [
       { text:'⬅️ 左转 → 铁门', next:'corridor_left' },
       { text:'➡️ 右转 → 金属声来源', next:'corridor_right' },
       { text:'⬆️ 直走 → 火光处', next:'corridor_straight' },
+      { text:'🐀 探查角落的动静', next:'rat_encounter', hint:'有东西在啃食' },
+    ]
+  },
+
+  rat_encounter: {
+    text: `你小心翼翼地走向角落。一只体型堪比猎犬的巨型老鼠正在啃食地上的骸骨！它察觉到了你的靠近，发出刺耳的尖叫，向你扑来！`,
+    battle: 'giant_rat',
+    choices: []
+  },
+  'rat_encounter_after_win': {
+    text: `巨型鼠倒在血泊中。你从角落的骸骨旁找到了几枚金币。`,
+    effect: s => { s.exp += 5; },
+    choices: [
+      { text:'🔙 返回走廊', next:'corridor' },
+    ]
+  },
+  'rat_encounter_after_flee': {
+    text: `你甩开了巨型鼠的追击，回到走廊。`,
+    choices: [
+      { text:'🔙 继续探索', next:'corridor' },
     ]
   },
 
   corridor_left: {
-    text: `你推开沉重的铁门，走进了一间武器库。\n\n墙边排列着刀剑架，虽然大多已经锈蚀，但仍有几件保存完好的装备。角落里还有一个药剂架，上面摆着几瓶泛着微光的液体。`,
-    effect: s => { if(!s.flags.hasSword){ addItem('iron_sword'); s.flags.visited_armory=true; } addItem('health_potion'); },
+    text: `你推开沉重的铁门，走进了一间武器库。\n\n墙边排列着刀剑架，虽然大多已经锈蚀，但仍有几件保存完好的装备：一把铁剑、一件铁甲，还有一个药剂架，上面摆着几瓶泛着微光的液体。`,
     choices: [
-      { text:'🗡 拿走铁剑和药水', next:'armory_exit' },
+      { text:'🗡 拿起铁剑（ATK+5）', next:'armory_take_sword' },
+      { text:'🛡️ 拿起铁甲（最大HP+30）', next:'armory_take_armor' },
+      { text:'🧪 拿生命药水', next:'armory_take_potion' },
       { text:'🔍 仔细搜索武器库深处', next:'armory_deep' },
     ]
   },
 
-  armory_deep: {
-    text: `在武器库的最深处，你发现了一扇暗门。门后是一个小型储藏室。里面有一袋金币和一张泛黄的地图，上面标注了地牢的密道位置！`,
-    effect: s => { addItem('gold_pouch'); s.flags.hasMap = true; },
+  armory_take_sword: {
+    text: `你拿起铁剑——剑身略有锈迹，但剑刃依然锋利。`,
+    effect: s => { addItem('iron_sword'); s.flags.visited_armory = true; },
     choices: [
-      { text:'📜 收起地图和金币', next:'armory_exit' },
+      { text:'🗡 立即装备铁剑', next:'armory_equip_sword' },
+      { text:'💊 再拿一瓶药水', next:'armory_take_potion' },
+      { text:'🚪 退出武器库', next:'armory_exit' },
+    ]
+  },
+
+  armory_equip_sword: {
+    text: `你握紧铁剑，挥舞了几下。重量刚好——比空手强太多了。`,
+    effect: s => { if (!s.flags.hasSword) { equipItem(s, 'iron_sword', 5, 0); if (hasItem('iron_sword')) removeItem('iron_sword'); } },
+    choices: [
+      { text:'💊 再拿一瓶药水', next:'armory_take_potion' },
+      { text:'🚪 退出武器库', next:'armory_exit' },
+    ]
+  },
+
+  armory_take_armor: {
+    text: `铁甲虽然有些沉重，但穿在身上让人安心不少。最大生命 +30！`,
+    effect: s => { addItem('iron_armor'); s.flags.visited_armory = true; equipItem(s, 'iron_armor', 0, 30); if (hasItem('iron_armor')) removeItem('iron_armor'); },
+    choices: [
+      { text:'💊 再拿一瓶药水', next:'armory_take_potion' },
+      { text:'🚪 退出武器库', next:'armory_exit' },
+    ]
+  },
+
+  armory_take_potion: {
+    text: `你从药剂架上拿了一瓶生命药水。瓶中的液体泛着温暖的微光。`,
+    effect: s => { addItem('health_potion'); },
+    choices: [
+      { text:'🚪 退出武器库', next:'armory_exit' },
+    ]
+  },
+
+  armory_deep: {
+    text: `在武器库的最深处，你发现了一扇暗门。门后是一个小型储藏室。里面有一袋金币、一枚闪耀的戒指和一张泛黄的地图，上面标注了地牢的密道位置！`,
+    effect: s => { addItem('gold_pouch'); addItem('lucky_ring'); s.flags.hasMap = true; },
+    choices: [
+      { text:'📜 收起宝物和地图', next:'armory_exit' },
     ]
   },
 
@@ -973,16 +1172,36 @@ const SCENES = {
 
   // ---- 深处大厅 ----
   deep_hall: {
-    text: `你进入一个宏伟的地下大厅。穹顶高耸，巨大的石柱上刻满了古老的符文。大厅中央有一个祭坛，散发着不祥的红光。\n\n三条路摆在你面前：正前方是刻满符文的石门，两侧各有通道。`,
+    text: `你进入一个宏伟的地下大厅。穹顶高耸，巨大的石柱上刻满了古老的符文。大厅中央有一个祭坛，散发着不祥的红光。\n\n几条路摆在你面前：正前方是祭坛和符文石门，两侧各有通道。\n\n阴影中，有什么东西在蠕动……`,
     choices: [
       { text:'🔮 走向祭坛', next:'altar' },
       { text:'🚪 检查符文石门', next:'puzzle_door' },
       { text:'🕳️ 探索侧边通道', next:'side_passage' },
+      { text:'🕯️ 调查蠕动的阴影', next:'servant_encounter', hint:'暗处的威胁' },
+    ]
+  },
+
+  servant_encounter: {
+    text: `你朝阴影走去，一团黑雾突然凝聚成人形——暗影仆从！它是邪教徒用黑魔法创造的守卫，没有面目，只有一双燃烧的眼睛。`,
+    battle: 'servant',
+    choices: []
+  },
+  'servant_encounter_after_win': {
+    text: `暗影仆从化为一缕黑烟消散。在它守卫的角落里，你发现了一瓶生命药水。`,
+    effect: s => { addItem('health_potion'); },
+    choices: [
+      { text:'🔙 返回大厅', next:'deep_hall' },
+    ]
+  },
+  'servant_encounter_after_flee': {
+    text: `你退后几步，暗影仆从没有追来——它似乎被束缚在阴影之中。`,
+    choices: [
+      { text:'🔙 返回大厅', next:'deep_hall' },
     ]
   },
 
   altar: {
-    text: `祭坛上摆着奇异的法器，中央悬浮着一颗跳动的暗影之心。\n\n${
+    text: `祭坛上摆着奇异的法器，中央悬浮着一颗跳动的暗影之心。周围有身穿黑袍的人影在低声吟诵——是邪教徒！\n\n${
       hasItem('ancient_amulet')
         ? '你怀中的古老护符突然发出灼热的光芒，似乎在催促你摧毁这个邪恶之物。'
         : '你能感受到它散发出的邪恶力量。也许你需要某种媒介来对抗它……'
@@ -990,7 +1209,28 @@ const SCENES = {
     choices: [
       { text:'✨ 用古老护符摧毁暗影之心', next:'altar_destroy', cond:s=>hasItem('ancient_amulet') },
       { text:'👋 直接触碰暗影之心', next:'altar_touch' },
+      { text:'🧙 攻击吟诵中的邪教徒', next:'cultist_encounter', hint:'打断仪式' },
       { text:'🔙 退后', next:'deep_hall' },
+    ]
+  },
+
+  cultist_encounter: {
+    text: `邪教徒转身面对你，兜帽下扭曲的面孔露出疯狂的笑容。「又一个祭品……主人会很满意的！」他举起法杖，黑暗能量在杖尖聚集。`,
+    battle: 'cultist',
+    choices: []
+  },
+  'cultist_encounter_after_win': {
+    text: `邪教徒倒在祭坛前，法杖碎裂。他从怀里掉出一袋金币——看来这些疯子搜刮了不少好东西。`,
+    effect: s => { addItem('gold_pouch'); s.flags.killedCultist = true; },
+    choices: [
+      { text:'🔮 现在处理祭坛', next:'altar' },
+      { text:'🔙 离开祭坛区域', next:'deep_hall' },
+    ]
+  },
+  'cultist_encounter_after_flee': {
+    text: `你迅速退后，邪教徒大笑着继续吟诵——仪式似乎快要完成了。`,
+    choices: [
+      { text:'🔙 返回大厅', next:'deep_hall' },
     ]
   },
 
@@ -1041,17 +1281,59 @@ const SCENES = {
   },
 
   side_passage: {
-    text: `侧边通道阴冷潮湿，水滴从顶部的裂缝滴落。走了大约五分钟，你发现墙上有一道几乎看不见的裂缝——这似乎是一条密道的入口。`,
+    text: `侧边通道阴冷潮湿，水滴从顶部的裂缝滴落。走了大约五分钟，你发现墙上有一道几乎看不见的裂缝——这似乎是一条密道的入口。\n\n不远处传来一阵低沉的吠叫声，似乎有什么活物在守卫着某个角落。`,
     choices: [
       { text:'🕳️ 挤进裂缝', next:'secret_passage' },
+      { text:'🐕 探查叫声来源', next:'ahuang_encounter', hint:'有活物在叫' },
+      { text:'🔙 返回大厅', next:'deep_hall' },
+    ]
+  },
+
+  ahuang_encounter: {
+    text: `转角处，一只毛色金黄的大狗蹲守在一扇小门前。它的眼睛在黑暗中闪烁着异样的光芒——似乎不是普通的狗。看到你靠近，它发出低沉的吠叫，摆出了战斗姿态。`,
+    battle: 'ahuang',
+    choices: []
+  },
+  'ahuang_encounter_after_win': {
+    text: `阿黄呜咽一声，趴倒在地。你走上前，发现它脖子上挂着一个发光的立方体——拿下来一看，上面刻着古老的符文，似乎能扭曲时空。\n\n小门打开，里面是几枚金币——看来阿黄一直在守护着这些东西。`,
+    effect: s => { addItem('time_cube'); },
+    choices: [
+      { text:'🕳️ 继续探索裂缝', next:'secret_passage' },
+      { text:'🔙 返回大厅', next:'deep_hall' },
+    ]
+  },
+  'ahuang_encounter_after_flee': {
+    text: `你连忙后退，阿黄没有再追来——但它低沉的吠叫声似乎引起了远处什么东西的注意。`,
+    choices: [
       { text:'🔙 返回大厅', next:'deep_hall' },
     ]
   },
 
   secret_passage: {
-    text: `这条密道蜿蜒曲折，墙壁上满是古老的雕刻。你沿着它走了很久，直到一个岔路口：\n\n左边似乎通向地牢更深处，隐隐有咆哮声传来。右边则是一段向上的阶梯，有微风从上方吹来。`,
+    text: `这条密道蜿蜒曲折，墙壁上满是古老的雕刻。你沿着它走了很久，直到一个岔路口：\n\n左边似乎通向地牢更深处，隐隐有咆哮声传来。右边则是一段向上的阶梯，有微风从上方吹来。\n\n洞壁上蹲着一尊诡异的石像……`,
     choices: [
       { text:'⬅️ 向更深处探索', next:'boss_room', hint:'危险但可能有宝藏' },
+      { text:'➡️ 走上阶梯', next:'ending_escape' },
+      { text:'🗿 靠近石像', next:'gargoyle_encounter', hint:'它似乎动了一下' },
+    ]
+  },
+
+  gargoyle_encounter: {
+    text: `你刚靠近那尊石像——它的眼睛突然亮起了血红色的光芒！这是一只沉睡的石像鬼，你的靠近惊醒了它！`,
+    battle: 'gargoyle',
+    choices: []
+  },
+  'gargoyle_encounter_after_win': {
+    text: `石像鬼碎裂成一地碎石。在它原本蹲坐的壁龛里，你发现了一枚散发着微光的古老护符。`,
+    effect: s => { addItem('ancient_amulet'); },
+    choices: [
+      { text:'⬅️ 继续深入', next:'boss_room' },
+      { text:'➡️ 走上阶梯', next:'ending_escape' },
+    ]
+  },
+  'gargoyle_encounter_after_flee': {
+    text: `你慌忙后退，石像鬼收回了翅膀——但它堵住了继续深入的路。阶梯方向仍然畅通。`,
+    choices: [
       { text:'➡️ 走上阶梯', next:'ending_escape' },
     ]
   },
