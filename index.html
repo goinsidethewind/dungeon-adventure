@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>深渊地牢 — 文字冒险</title>
+<style>
+/* ========== 全局 & 字体 ========== */
+@import url('https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0a0a0c;
+  --bg-panel: #141418;
+  --gold: #c9a44b;
+  --gold-dim: #7a5f2c;
+  --red: #c0392b;
+  --red-bright: #e74c3c;
+  --green: #27ae60;
+  --text: #c8c0b0;
+  --text-dim: #6b6560;
+  --border: #2a2520;
+  --glow: 0 0 12px rgba(201, 164, 75, 0.3);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Georgia', 'Noto Serif SC', serif;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(201,164,75,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 100%, rgba(192,57,43,0.04) 0%, transparent 50%);
+}
+
+#game-container {
+  width: 100%;
+  max-width: 720px;
+  min-height: 100vh;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ========== 开始画面 ========== */
+#start-screen {
+  text-align: center;
+  animation: fadeIn 1.5s ease;
+}
+
+#start-screen .title {
+  font-family: 'MedievalSharp', 'Georgia', serif;
+  font-size: 3rem;
+  color: var(--gold);
+  text-shadow: var(--glow), 0 2px 4px rgba(0,0,0,0.8);
+  margin-bottom: 8px;
+  letter-spacing: 0.08em;
+}
+
+#start-screen .subtitle {
+  color: var(--text-dim);
+  font-size: 0.95rem;
+  margin-bottom: 40px;
+  letter-spacing: 0.2em;
+}
+
+#start-screen .menu-btn {
+  display: block;
+  width: 240px;
+  margin: 12px auto;
+  padding: 14px 0;
+  font-size: 1.1rem;
+  font-family: inherit;
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid var(--gold-dim);
+  cursor: pointer;
+  letter-spacing: 0.1em;
+  transition: all 0.3s;
+}
+
+#start-screen .menu-btn:hover {
+  background: rgba(201,164,75,0.1);
+  border-color: var(--gold);
+  box-shadow: var(--glow);
+  transform: translateY(-1px);
+}
+
+#start-screen .menu-btn:active { transform: translateY(0); }
+
+/* ========== 游戏画面 ========== */
+#game-screen { display: none; flex-direction: column; gap: 16px; animation: fadeIn 0.8s ease; }
+#game-screen.active { display: flex; }
+#start-screen.hidden { display: none; }
+
+/* 状态栏 */
+#status-bar {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.88rem;
+  justify-content: center;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stat .icon { font-size: 1.1rem; }
+.stat .label { color: var(--text-dim); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.stat .value { color: var(--gold); font-weight: bold; font-size: 1.05rem; }
+
+.stat.hp .value { color: var(--red-bright); }
+.hp-bar-outer {
+  width: 80px; height: 6px; background: #1a1010; border-radius: 3px;
+  border: 1px solid var(--border); overflow: hidden;
+}
+.hp-bar-inner {
+  height: 100%; background: linear-gradient(90deg, var(--red), var(--red-bright));
+  border-radius: 2px; transition: width 0.5s ease;
+}
+
+/* 故事文字区域 */
+#story-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 24px 20px;
+  min-height: 180px;
+  position: relative;
+}
+
+#story-text {
+  font-size: 1.05rem;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#story-text .cursor-blink {
+  display: inline-block;
+  width: 2px; height: 1em;
+  background: var(--gold);
+  margin-left: 2px;
+  animation: blink 0.8s step-end infinite;
+  vertical-align: text-bottom;
+}
+
+/* 选项按钮区 */
+#choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-btn {
+  display: block;
+  width: 100%;
+  padding: 14px 18px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.25s;
+  position: relative;
+  overflow: hidden;
+}
+
+.choice-btn::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--gold-dim);
+  transition: all 0.25s;
+}
+
+.choice-btn:hover {
+  border-color: var(--gold-dim);
+  background: #1a1a1f;
+  padding-left: 24px;
+}
+.choice-btn:hover::before { background: var(--gold); box-shadow: 0 0 8px rgba(201,164,75,0.4); }
+.choice-btn:active { transform: scale(0.99); }
+
+.choice-hint {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+
+/* 战斗区域 */
+#battle-area {
+  display: none;
+  background: var(--bg-panel);
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  padding: 20px;
+  animation: shakeIn 0.4s ease;
+}
+#battle-area.active { display: block; }
+
+#battle-area .battle-title {
+  font-family: 'MedievalSharp', serif;
+  font-size: 1.3rem;
+  color: var(--red-bright);
+  text-align: center;
+  margin-bottom: 12px;
+  letter-spacing: 0.1em;
+}
+
+#enemy-info { text-align: center; margin-bottom: 16px; }
+#enemy-info .enemy-name { color: var(--red); font-size: 1.1rem; margin-bottom: 4px; }
+#enemy-info .enemy-hp { color: var(--text-dim); font-size: 0.85rem; }
+
+#battle-log {
+  background: #0a0a0c;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 12px;
+  min-height: 60px;
+  max-height: 150px;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+#battle-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.battle-btn {
+  flex: 1; min-width: 80px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.battle-btn:hover { border-color: var(--red); color: var(--red-bright); }
+.battle-btn:active { transform: scale(0.97); }
+
+/* 背包面板 */
+#inventory-toggle {
+  align-self: center;
+  padding: 8px 20px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  transition: all 0.2s;
+}
+#inventory-toggle:hover { color: var(--gold); border-color: var(--gold-dim); }
+
+#inventory-panel {
+  display: none;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  animation: fadeIn 0.3s ease;
+}
+#inventory-panel.active { display: block; }
+#inventory-panel h3 {
+  font-family: 'MedievalSharp', serif;
+  color: var(--gold);
+  text-align: center;
+  margin-bottom: 12px;
+  letter-spacing: 0.08em;
+}
+#inventory-list { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.inventory-item {
+  padding: 8px 14px;
+  background: #0a0a0c;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.85rem;
+  color: var(--gold-dim);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.inventory-item:hover { border-color: var(--gold); color: var(--gold); }
+.inventory-empty { color: var(--text-dim); font-size: 0.85rem; text-align: center; width: 100%; }
+
+/* 结局画面 */
+#ending-screen {
+  display: none;
+  text-align: center;
+  animation: fadeIn 2s ease;
+}
+#ending-screen.active { display: block; }
+#ending-screen .ending-icon { font-size: 4rem; margin-bottom: 16px; }
+#ending-screen .ending-title {
+  font-family: 'MedievalSharp', serif;
+  font-size: 2rem;
+  margin-bottom: 16px;
+  letter-spacing: 0.08em;
+}
+#ending-screen .ending-text {
+  font-size: 1rem;
+  line-height: 1.8;
+  color: var(--text-dim);
+  margin-bottom: 30px;
+  max-width: 500px;
+  margin-left: auto;
+  margin-right: auto;
+}
+#ending-screen .ending-stats {
+  color: var(--gold);
+  font-size: 0.9rem;
+  margin-bottom: 24px;
+}
+#restart-btn {
+  padding: 12px 36px;
+  font-family: inherit;
+  font-size: 1rem;
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid var(--gold-dim);
+  border-radius: 4px;
+  cursor: pointer;
+  letter-spacing: 0.1em;
+  transition: all 0.3s;
+}
+#restart-btn:hover { background: rgba(201,164,75,0.1); border-color: var(--gold); box-shadow: var(--glow); }
+
+/* 动画 */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes shakeIn {
+  0% { opacity: 0; transform: translateX(-4px); }
+  25% { transform: translateX(4px); }
+  50% { transform: translateX(-2px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* 响应式 */
+@media (max-width: 500px) {
+  #game-container { padding: 12px 10px; }
+  #start-screen .title { font-size: 2rem; }
+  #story-text { font-size: 0.92rem; }
+  #status-bar { gap: 10px; font-size: 0.78rem; }
+  .stat .value { font-size: 0.9rem; }
+}
+</style>
+</head>
+<body>
+
+<div id="game-container">
+
+  <!-- ========== 开始画面 ========== -->
+  <div id="start-screen">
+    <div class="title">深 渊 地 牢</div>
+    <div class="subtitle">— ABYSSAL DUNGEON —</div>
+    <button class="menu-btn" id="btn-new-game">⚔ 新 游 戏</button>
+    <button class="menu-btn" id="btn-continue" style="display:none;">📜 继续冒险</button>
+    <div style="margin-top:32px;color:var(--text-dim);font-size:0.7rem;line-height:1.8;">
+      一座被遗忘的地牢深处……<br>你睁开眼，黑暗如墨般浓稠。<br>远处传来水滴的回响，<br>以及——某种不属于人类的低语。
+    </div>
+  </div>
+
+  <!-- ========== 结局画面 ========== -->
+  <div id="ending-screen">
+    <div class="ending-icon" id="ending-icon"></div>
+    <div class="ending-title" id="ending-title" style="color:var(--gold);"></div>
+    <div class="ending-text" id="ending-text"></div>
+    <div class="ending-stats" id="ending-stats"></div>
+    <button id="restart-btn">🔄 重新开始</button>
+  </div>
+
+  <!-- ========== 游戏画面 ========== -->
+  <div id="game-screen">
+    <!-- 状态栏 -->
+    <div id="status-bar">
+      <div class="stat hp">
+        <span class="icon">❤️</span>
+        <span class="label">生命</span>
+        <span class="value" id="stat-hp">100</span>
+        <div class="hp-bar-outer"><div class="hp-bar-inner" id="hp-bar" style="width:100%"></div></div>
+      </div>
+      <div class="stat">
+        <span class="icon">⚔️</span>
+        <span class="label">攻击</span>
+        <span class="value" id="stat-atk">5</span>
+      </div>
+      <div class="stat">
+        <span class="icon">🪙</span>
+        <span class="label">金币</span>
+        <span class="value" id="stat-gold">0</span>
+      </div>
+      <div class="stat">
+        <span class="icon">🔑</span>
+        <span class="label">钥匙</span>
+        <span class="value" id="stat-keys">0</span>
+      </div>
+    </div>
+
+    <!-- 故事文字 -->
+    <div id="story-box">
+      <div id="story-text"></div>
+    </div>
+
+    <!-- 选项 -->
+    <div id="choices"></div>
+
+    <!-- 战斗区域 -->
+    <div id="battle-area">
+      <div class="battle-title">⚔ 战 斗 ⚔</div>
+      <div id="enemy-info">
+        <div class="enemy-name" id="enemy-name"></div>
+        <div class="enemy-hp" id="enemy-hp"></div>
+      </div>
+      <div id="battle-log"></div>
+      <div id="battle-actions">
+        <button class="battle-btn" data-action="attack">🗡 攻击</button>
+        <button class="battle-btn" data-action="item">🧪 使用物品</button>
+        <button class="battle-btn" data-action="flee">🏃 逃跑</button>
+      </div>
+    </div>
+
+    <!-- 背包切换按钮 -->
+    <button id="inventory-toggle">🎒 背包</button>
+
+    <!-- 背包面板 -->
+    <div id="inventory-panel">
+      <h3>🎒 背 包</h3>
+      <ul id="inventory-list"></ul>
+    </div>
+  </div>
+
+</div>
+
+<!-- ========== 游戏脚本 ========== -->
+<script>
+(function() {
+"use strict";
+
+// ==================== DOM 引用 ====================
+const $ = id => document.getElementById(id);
+const startScreen = $('start-screen');
+const gameScreen  = $('game-screen');
+const endingScreen = $('ending-screen');
+const storyText   = $('story-text');
+const choicesDiv  = $('choices');
+const battleArea  = $('battle-area');
+const battleLog   = $('battle-log');
+const enemyName   = $('enemy-name');
+const enemyHp     = $('enemy-hp');
+const invPanel    = $('inventory-panel');
+const invList     = $('inventory-list');
+const btnNew      = $('btn-new-game');
+const btnContinue = $('btn-continue');
+const btnRestart  = $('restart-btn');
+
+// ==================== 游戏状态 ====================
+const DEFAULT_STATE = {
+  scene: 'cell_start',
+  hp: 100, maxHp: 100,
+  atk: 5, baseAtk: 5,
+  gold: 0,
+  keys: 0,
+  inventory: [],   // { id, name, desc, usable, effect }
+  flags: {},       // 标记：hasSword, killedGuard, solvedPuzzle 等
+  turnCount: 0,
+};
+
+let gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+let isTyping = false;
+let typingTimer = null;
+let battleEnemy = null;
+let battleActive = false;
+
+// ==================== 物品定义 ====================
+const ITEMS = {
+  health_potion:  { id:'health_potion',  name:'生命药水',   desc:'恢复 25 点生命', usable:true, effect:s=>{ s.hp=Math.min(s.maxHp,s.hp+25); return '喝下生命药水，恢复了 25 点生命！'; }},
+  iron_sword:     { id:'iron_sword',     name:'铁剑',        desc:'攻击力 +5',       usable:true, effect:s=>{ if(s.flags.hasSword) return '你已经装备了武器。'; s.atk+=5; s.flags.hasSword=true; return '装备了铁剑，攻击力 +5！'; }},
+  old_key:        { id:'old_key',        name:'生锈的钥匙',  desc:'也许能打开某扇门', usable:false },
+  gold_pouch:     { id:'gold_pouch',     name:'金币袋',      desc:'装有 50 枚金币',  usable:true, effect:s=>{ s.gold+=50; return '打开金币袋，获得了 50 金币！'; }},
+  ancient_amulet: { id:'ancient_amulet', name:'古老护符',    desc:'散发着微弱的光芒……', usable:false },
+  boss_key:       { id:'boss_key',       name:'暗影钥匙',    desc:'通往地牢最深处的钥匙', usable:false },
+};
+
+// ==================== 敌人定义 ====================
+const ENEMIES = {
+  skeleton: { name:'骷髅兵',     hp:20, atk:4,  gold:15, drop:null,    icon:'💀' },
+  guard:    { name:'地牢守卫',   hp:35, atk:8,  gold:30, drop:'old_key', icon:'🛡️' },
+  shadow:   { name:'暗影领主',   hp:55, atk:14, gold:80, drop:'boss_key',icon:'👁️' },
+};
+
+// ==================== 工具函数 ====================
+function initEnemy(ename) {
+  const e = ENEMIES[ename];
+  return { name:e.name, hp:e.hp, maxHp:e.hp, atk:e.atk, gold:e.gold, drop:e.drop, icon:e.icon, id:ename };
+}
+
+function addItem(itemId) {
+  const item = ITEMS[itemId];
+  const existing = gameState.inventory.find(i => i.id === itemId);
+  if (existing) { existing.count = (existing.count||1)+1; }
+  else { gameState.inventory.push({...item, count:1}); }
+  updateStatusBar();
+  renderInventory();
+}
+
+function removeItem(itemId) {
+  const idx = gameState.inventory.findIndex(i => i.id === itemId);
+  if (idx === -1) return false;
+  const item = gameState.inventory[idx];
+  if (item.count > 1) { item.count--; }
+  else { gameState.inventory.splice(idx, 1); }
+  updateStatusBar();
+  renderInventory();
+  return true;
+}
+
+function hasItem(itemId) {
+  return gameState.inventory.some(i => i.id === itemId);
+}
+
+function itemCount(itemId) {
+  const item = gameState.inventory.find(i => i.id === itemId);
+  return item ? item.count : 0;
+}
+
+// ==================== 打字效果 ====================
+function typeWriter(text, callback, speed) {
+  if (typingTimer) clearTimeout(typingTimer);
+  isTyping = true;
+  storyText.innerHTML = '';
+  choicesDiv.innerHTML = '';
+  let i = 0;
+  speed = speed || 25;
+  function tick() {
+    if (i < text.length) {
+      storyText.innerHTML += text[i] === '\n' ? '<br>' : text[i];
+      i++;
+      typingTimer = setTimeout(tick, speed);
+    } else {
+      storyText.innerHTML += '<span class="cursor-blink"></span>';
+      isTyping = false;
+      if (callback) callback();
+    }
+  }
+  tick();
+}
+
+function skipTyping() {
+  if (!isTyping) return;
+  if (typingTimer) clearTimeout(typingTimer);
+  isTyping = false;
+  // 从当前 HTML 重建纯文本
+  const tmp = storyText.innerHTML.replace(/<br>/g, '\n').replace(/<span[^>]*>.*?<\/span>/g, '');
+  storyText.innerHTML = '';
+  // 需要知道完整的文本...所以我们传入原始文本
+  // 这里用比较 hacky 的方式：缓存上次的文本
+  if (skipTyping._lastText) {
+    storyText.textContent = skipTyping._lastText;
+    storyText.innerHTML = skipTyping._lastText.replace(/\n/g, '<br>');
+    storyText.innerHTML += '<span class="cursor-blink"></span>';
+    if (skipTyping._lastCallback) skipTyping._lastCallback();
+  }
+}
+
+// 重写 typeWriter 以支持跳过
+const origTypeWriter = typeWriter;
+typeWriter = function(text, callback, speed) {
+  skipTyping._lastText = text;
+  skipTyping._lastCallback = callback;
+  origTypeWriter(text, callback, speed);
+};
+
+// 点击故事区域跳过打字
+$('story-box').addEventListener('click', skipTyping);
+
+// ==================== 状态栏更新 ====================
+function updateStatusBar() {
+  $('stat-hp').textContent = gameState.hp;
+  $('stat-atk').textContent = gameState.atk;
+  $('stat-gold').textContent = gameState.gold;
+  $('stat-keys').textContent = gameState.keys;
+  $('hp-bar').style.width = Math.max(0, (gameState.hp / gameState.maxHp) * 100) + '%';
+  if (gameState.hp < gameState.maxHp * 0.3) {
+    $('hp-bar').style.background = 'linear-gradient(90deg, #8b0000, #ff0000)';
+  } else {
+    $('hp-bar').style.background = 'linear-gradient(90deg, var(--red), var(--red-bright))';
+  }
+}
+
+// ==================== 背包渲染 ====================
+function renderInventory() {
+  invList.innerHTML = '';
+  if (gameState.inventory.length === 0) {
+    invList.innerHTML = '<li class="inventory-empty">空空如也……</li>';
+    return;
+  }
+  gameState.inventory.forEach(item => {
+    const li = document.createElement('li');
+    li.className = 'inventory-item';
+    li.textContent = (item.count > 1) ? `${item.name} x${item.count}` : item.name;
+    li.title = item.desc;
+    if (item.usable) {
+      li.addEventListener('click', () => useItem(item.id));
+    }
+    invList.appendChild(li);
+  });
+}
+
+function useItem(itemId) {
+  const item = ITEMS[itemId];
+  if (!item || !item.usable) return;
+
+  // 战斗中
+  if (battleActive) {
+    const msg = item.effect(gameState);
+    removeItem(itemId);
+    addBattleLog('🧪 ' + msg);
+    updateStatusBar();
+    enemyTurn();
+    return;
+  }
+
+  // 非战斗
+  if (!removeItem(itemId)) return;
+  const msg = item.effect(gameState);
+  updateStatusBar();
+  addTempMessage(msg);
+  renderInventory();
+}
+
+function addTempMessage(msg) {
+  const div = document.createElement('div');
+  div.style.cssText = 'color:var(--green);text-align:center;padding:8px;animation:fadeIn 0.5s ease;font-size:0.9rem;';
+  div.textContent = msg;
+  const storyBox = $('story-box');
+  storyBox.appendChild(div);
+  setTimeout(() => { if (div.parentNode) div.remove(); }, 2500);
+}
+
+// ==================== 战斗系统 ====================
+function startBattle(enemyData) {
+  battleActive = true;
+  battleEnemy = initEnemy(enemyData);
+  battleArea.classList.add('active');
+  battleLog.innerHTML = '';
+  enemyName.textContent = battleEnemy.icon + ' ' + battleEnemy.name;
+  enemyHp.textContent = `生命：${battleEnemy.hp} / ${battleEnemy.maxHp}`;
+  addBattleLog(`⚡ ${battleEnemy.name} 出现了！准备战斗！`);
+  $('battle-actions').style.display = 'flex';
+
+  // 禁用故事选项
+  choicesDiv.innerHTML = '';
+}
+
+function addBattleLog(msg) {
+  const p = document.createElement('p');
+  p.textContent = msg;
+  battleLog.appendChild(p);
+  battleLog.scrollTop = battleLog.scrollHeight;
+}
+
+function updateEnemyDisplay() {
+  enemyHp.textContent = `生命：${battleEnemy.hp} / ${battleEnemy.maxHp}`;
+}
+
+function playerAttack() {
+  const dmg = Math.max(1, gameState.atk + Math.floor(Math.random() * 5) - 2);
+  battleEnemy.hp -= dmg;
+  addBattleLog(`🗡 你对 ${battleEnemy.name} 造成了 ${dmg} 点伤害！`);
+  updateEnemyDisplay();
+
+  if (battleEnemy.hp <= 0) {
+    endBattle(true);
+    return;
+  }
+  enemyTurn();
+}
+
+function enemyTurn() {
+  if (battleEnemy.hp <= 0) { endBattle(true); return; }
+  const dmg = Math.max(1, battleEnemy.atk + Math.floor(Math.random() * 4) - 2);
+  gameState.hp -= dmg;
+  addBattleLog(`💥 ${battleEnemy.name} 对你造成了 ${dmg} 点伤害！`);
+  updateStatusBar();
+
+  if (gameState.hp <= 0) {
+    endBattle(false);
+  }
+}
+
+function fleeBattle() {
+  const chance = Math.random();
+  if (chance < 0.5) {
+    addBattleLog('🏃 你成功逃脱了！');
+    endBattle(null);
+  } else {
+    addBattleLog('🚫 逃跑失败！');
+    enemyTurn();
+  }
+}
+
+function endBattle(result) {
+  battleActive = false;
+  $('battle-actions').style.display = 'none';
+
+  if (result === true) {
+    // 胜利
+    addBattleLog(`✨ 你击败了 ${battleEnemy.name}！`);
+    if (battleEnemy.gold > 0) {
+      gameState.gold += battleEnemy.gold;
+      addBattleLog(`🪙 获得了 ${battleEnemy.gold} 金币！`);
+    }
+    if (battleEnemy.drop) {
+      addItem(battleEnemy.drop);
+      addBattleLog(`📦 获得了【${ITEMS[battleEnemy.drop].name}】！`);
+    }
+    updateStatusBar();
+    battleArea.classList.remove('active');
+    battleEnemy = null;
+    // 回到场景
+    goToScene(gameState.scene + '_after_win');
+  } else if (result === false) {
+    // 失败
+    addBattleLog('💀 你被击倒了……意识逐渐模糊……');
+    battleArea.classList.remove('active');
+    battleEnemy = null;
+    goToScene('ending_death');
+  } else {
+    // 逃跑
+    battleArea.classList.remove('active');
+    battleEnemy = null;
+    goToScene(gameState.scene + '_after_flee');
+  }
+}
+
+// 战斗按钮事件
+$('battle-actions').addEventListener('click', e => {
+  if (!battleActive) return;
+  const action = e.target.closest('button')?.dataset.action;
+  if (!action) return;
+  if (action === 'attack') playerAttack();
+  else if (action === 'flee') fleeBattle();
+  else if (action === 'item') {
+    // 打开背包让玩家选择
+    invPanel.classList.toggle('active');
+  }
+});
+
+// ==================== 场景数据 ====================
+const SCENES = {
+
+  // ---- 起点：牢房 ----
+  cell_start: {
+    text: `黑暗。\n\n令人窒息的黑暗包裹着你。后脑勺传来阵阵钝痛，你尝试活动手指——冰冷的石地，粗粝的铁链。\n\n记忆碎片缓缓拼凑：你是「苍鹰佣兵团」的斥候，追踪一伙邪教徒来到这座废弃地牢，却中了埋伏……\n\n你深吸一口潮湿的空气，强迫自己冷静下来。眼睛逐渐适应了黑暗——这似乎是一间牢房。`,
+    choices: [
+      { text:'🔍 仔细搜索牢房', next:'cell_search', hint:'也许能找到有用的东西' },
+      { text:'🚪 试着撞开门', next:'cell_break', hint:'消耗一些体力' },
+      { text:'⏳ 静静等待', next:'cell_wait', hint:'先观察情况' },
+    ]
+  },
+
+  cell_search: {
+    text: `你在黑暗中摸索。手指触过潮湿的墙壁、腐朽的稻草、和……一把冰冷的东西。\n\n一柄锈迹斑斑的铁剑斜靠在墙角，旁边还有一瓶蒙尘的红色液体——似乎是生命药水。`,
+    effect: s => { addItem('iron_sword'); addItem('health_potion'); },
+    choices: [
+      { text:'🗡 拿起铁剑，装备上', next:'cell_armed', cond: s=>hasItem('iron_sword'), hint:'ATK+5' },
+      { text:'🔑 寻找开门的方法', next:'cell_find_key' },
+      { text:'⏳ 继续等待，看有没有人来', next:'cell_wait' },
+    ]
+  },
+
+  cell_armed: {
+    text: `铁剑的重量让你安心不少。你在牢门前蹲下，仔细观察门锁——构造不算复杂，但需要一把钥匙，或者用蛮力破坏它。\n\n就在这时，你注意到墙角有一块松动的石砖……`,
+    choices: [
+      { text:'🧱 撬开松动的石砖', next:'cell_brick', hint:'说不定有惊喜' },
+      { text:'🔨 用剑撬开门锁', next:'cell_force_open', cond:s=>s.flags.hasSword },
+    ]
+  },
+
+  cell_brick: {
+    text: `石砖后面有一个小凹槽，里面躺着一把锈迹斑斑的钥匙！\n\n虽然已经生锈，但形状和牢门的锁孔完全吻合。`,
+    effect: s => { addItem('old_key'); },
+    choices: [
+      { text:'🔑 用钥匙开门', next:'cell_open_door', cond:s=>hasItem('old_key') },
+      { text:'🔨 还是用剑撬开吧', next:'cell_force_open', cond:s=>s.flags.hasSword },
+    ]
+  },
+
+  cell_find_key: {
+    text: `你翻遍了牢房的每一个角落。稻草堆下、石缝之间……终于，你在一处松动的石砖后面发现了一把生锈的钥匙。`,
+    effect: s => { addItem('old_key'); },
+    choices: [
+      { text:'🔑 用钥匙开门', next:'cell_open_door' },
+    ]
+  },
+
+  cell_force_open: {
+    text: `你用尽全力撬动门锁，金属发出刺耳的尖叫。锁最终崩开了，但你的手也被铁锈划伤。\n\n-10 HP`,
+    effect: s => { s.hp = Math.max(1, s.hp - 10); },
+    choices: [
+      { text:'➡️ 走进走廊', next:'corridor' },
+    ]
+  },
+
+  cell_open_door: {
+    text: `钥匙在锁孔中发出令人牙酸的摩擦声，但最终还是转动了。「咔嗒」一声——门开了。\n\n门外是一条昏暗的石砌走廊，火把早已熄灭，只有墙壁上某种发光苔藓提供微弱的蓝光。`,
+    effect: s => { s.keys++; },
+    choices: [
+      { text:'⬅️ 向左走', next:'corridor_left', hint:'隐约看到一扇铁门' },
+      { text:'➡️ 向右走', next:'corridor_right', hint:'空气中飘着金属和血的味道' },
+      { text:'⬆️ 直走', next:'corridor_straight', hint:'走廊尽头有光亮' },
+    ]
+  },
+
+  cell_wait: {
+    text: `你屏住呼吸，蜷缩在角落。\n\n过了不知多久，沉重的脚步声由远及近。一个身穿锈铁铠甲的地牢守卫停在牢门前，用长戟敲了敲铁栏：「还活着啊？算你倒霉。」`,
+    choices: [
+      { text:'⚔️ 趁他开门时突袭！', next:'guard_fight_start' },
+      { text:'💬 尝试和守卫交涉', next:'guard_talk' },
+    ]
+  },
+
+  cell_break: {
+    text: `你用肩膀猛撞牢门——一次、两次。第三次时门闩终于断裂，但你的肩膀也传来剧痛。\n\n-15 HP`,
+    effect: s => { s.hp = Math.max(1, s.hp - 15); },
+    choices: [
+      { text:'➡️ 走进走廊', next:'corridor' },
+    ]
+  },
+
+  // ---- 守卫相关 ----
+  guard_fight_start: {
+    text: `守卫刚打开门锁，你就扑了上去！`,
+    battle: 'guard',
+    choices: []
+  },
+  'guard_fight_start_after_win': {
+    text: `守卫倒在血泊中。你从他身上搜到了一把钥匙和几枚金币。`,
+    effect: s => { s.flags.killedGuard = true; },
+    choices: [
+      { text:'➡️ 沿着走廊前进', next:'corridor' },
+    ]
+  },
+  'guard_fight_start_after_flee': {
+    text: `你趁机从守卫身侧溜过，冲出门外。他在身后怒吼着追来——你得快点行动。`,
+    choices: [
+      { text:'🏃 拼命跑向走廊深处', next:'corridor' },
+    ]
+  },
+
+  guard_talk: {
+    text: `「等等！」你举起双手。「我只是个迷路的旅人，被邪教徒丢进来的。」\n\n守卫眯起眼睛，似乎有一丝动摇。「……邪教徒？那些戴兜帽的家伙？」他低声咒骂了一句。「他们把奇怪的东西搬进了地牢深处。听着，我可以放你走，但你要帮我查清楚他们在搞什么。」`,
+    choices: [
+      { text:'🤝 同意合作', next:'guard_agree', hint:'获得情报和钥匙' },
+      { text:'🏃 趁他分神溜走', next:'corridor' },
+    ]
+  },
+
+  guard_agree: {
+    text: `守卫点了点头，递给你一把钥匙。「我叫巴里克。那些邪教徒占据了深处的祭坛。如果你真能解决他们……帮我带一件东西回来。」他把一个散发着微光的古老护符塞进你手里。\n\n「这东西能感应邪恶。找到祭坛，毁掉它。」`,
+    effect: s => { addItem('old_key'); addItem('ancient_amulet'); s.keys++; },
+    choices: [
+      { text:'🤝 「我会的。」转身走向走廊', next:'corridor' },
+    ]
+  },
+
+  // ---- 走廊分支 ----
+  corridor: {
+    text: `走廊在你面前分成三个方向。墙壁上的苔藓散发着幽幽蓝光，勉强能看清路。\n\n左边隐约是一扇厚重的铁门，门缝里透出微弱的金色光芒。右边传来金属碰撞的回声，空气也更炽热。正前方则通向一片更宽阔的空间，似乎有火光摇曳。`,
+    choices: [
+      { text:'⬅️ 左转 → 铁门', next:'corridor_left' },
+      { text:'➡️ 右转 → 金属声来源', next:'corridor_right' },
+      { text:'⬆️ 直走 → 火光处', next:'corridor_straight' },
+    ]
+  },
+
+  corridor_left: {
+    text: `你推开沉重的铁门，走进了一间武器库。\n\n墙边排列着刀剑架，虽然大多已经锈蚀，但仍有几件保存完好的装备。角落里还有一个药剂架，上面摆着几瓶泛着微光的液体。`,
+    effect: s => { if(!s.flags.hasSword){ addItem('iron_sword'); s.flags.visited_armory=true; } addItem('health_potion'); },
+    choices: [
+      { text:'🗡 拿走铁剑和药水', next:'armory_exit' },
+      { text:'🔍 仔细搜索武器库深处', next:'armory_deep' },
+    ]
+  },
+
+  armory_deep: {
+    text: `在武器库的最深处，你发现了一扇暗门。门后是一个小型储藏室。里面有一袋金币和一张泛黄的地图，上面标注了地牢的密道位置！`,
+    effect: s => { addItem('gold_pouch'); s.flags.hasMap = true; },
+    choices: [
+      { text:'📜 收起地图和金币', next:'armory_exit' },
+    ]
+  },
+
+  armory_exit: {
+    text: `你离开了武器库。走廊的另外两个方向仍在等待你的探索。`,
+    choices: [
+      { text:'➡️ 向右走', next:'corridor_right' },
+      { text:'⬆️ 直走', next:'corridor_straight' },
+      { text:'🔙 如果有地图，找密道', next:'secret_passage', cond:s=>s.flags.hasMap, hint:'地图上标注的密道' },
+    ]
+  },
+
+  corridor_right: {
+    text: `走廊尽头是一间看似宝库的房间——金币散落在地上，宝箱半开。\n\n但你敏锐地注意到地板上有压力触发的痕迹。这是一个陷阱宝库！`,
+    choices: [
+      { text:'🧠 小心绕过陷阱拿金币', next:'treasury_safe', hint:'需要仔细观察' },
+      { text:'💰 不管了，直接冲进去', next:'treasury_trap' },
+      { text:'🔙 退回去', next:'corridor' },
+    ]
+  },
+
+  treasury_safe: {
+    text: `你小心翼翼地避开压力板，成功到达了宝箱。里面有满满一袋金币和一瓶高阶生命药水。`,
+    effect: s => { addItem('gold_pouch'); addItem('health_potion'); },
+    choices: [
+      { text:'😌 安全退出', next:'corridor' },
+    ]
+  },
+
+  treasury_trap: {
+    text: `你一脚踩中了压力板！毒箭从墙壁射出——尽管你及时躲避，手臂还是被擦伤了。\n\n-20 HP`,
+    effect: s => { s.hp = Math.max(1, s.hp - 20); },
+    choices: [
+      { text:'💊 赶紧退出', next:'corridor', cond:s=>s.hp>0 },
+      { text:'💀 ……', next:'ending_death', cond:s=>s.hp<=0 },
+    ]
+  },
+
+  corridor_straight: {
+    text: `你走向走廊尽头，火光越来越亮。\n\n突然，一具骸骨从角落爬起，空洞的眼眶中燃烧着幽蓝的火焰。它举起生锈的长剑，向你冲来！`,
+    battle: 'skeleton',
+    choices: []
+  },
+  'corridor_straight_after_win': {
+    text: `骷髅散落一地，蓝焰熄灭。你擦了擦汗，注意到骷髅守卫的地方有一扇半开的石门。门后是一个宽阔的大厅。`,
+    effect: s => { s.flags.killedSkeleton = true; },
+    choices: [
+      { text:'🚪 进入深处大厅', next:'deep_hall' },
+    ]
+  },
+  'corridor_straight_after_flee': {
+    text: `你甩开了骷髅兵的追击，但不得不原路返回。`,
+    choices: [
+      { text:'🔙 回到走廊分叉口', next:'corridor' },
+    ]
+  },
+
+  // ---- 深处大厅 ----
+  deep_hall: {
+    text: `你进入一个宏伟的地下大厅。穹顶高耸，巨大的石柱上刻满了古老的符文。大厅中央有一个祭坛，散发着不祥的红光。\n\n三条路摆在你面前：正前方是刻满符文的石门，两侧各有通道。`,
+    choices: [
+      { text:'🔮 走向祭坛', next:'altar' },
+      { text:'🚪 检查符文石门', next:'puzzle_door' },
+      { text:'🕳️ 探索侧边通道', next:'side_passage' },
+    ]
+  },
+
+  altar: {
+    text: `祭坛上摆着奇异的法器，中央悬浮着一颗跳动的暗影之心。\n\n${
+      hasItem('ancient_amulet')
+        ? '你怀中的古老护符突然发出灼热的光芒，似乎在催促你摧毁这个邪恶之物。'
+        : '你能感受到它散发出的邪恶力量。也许你需要某种媒介来对抗它……'
+    }`,
+    choices: [
+      { text:'✨ 用古老护符摧毁暗影之心', next:'altar_destroy', cond:s=>hasItem('ancient_amulet') },
+      { text:'👋 直接触碰暗影之心', next:'altar_touch' },
+      { text:'🔙 退后', next:'deep_hall' },
+    ]
+  },
+
+  altar_destroy: {
+    text: `你高举古老护符，它爆发出耀眼的圣光！暗影之心剧烈颤抖，发出刺耳的尖叫——然后碎裂了。\n\n祭坛崩塌，但一道暗门在旁边打开。门后似乎是一个密室……`,
+    effect: s => { s.flags.destroyedAltar = true; },
+    choices: [
+      { text:'🚪 进入密室', next:'treasure_room' },
+      { text:'🔙 回去检查符文门', next:'puzzle_door' },
+    ]
+  },
+
+  altar_touch: {
+    text: `你的手指刚碰到暗影之心，一股黑暗能量就涌入体内——剧烈的疼痛让你跪倒在地。\n\n-30 HP`,
+    effect: s => { s.hp = Math.max(1, s.hp - 30); },
+    choices: [
+      { text:'😰 挣扎着退后', next:'deep_hall', cond:s=>s.hp>0 },
+      { text:'💀 ……', next:'ending_death', cond:s=>s.hp<=0 },
+    ]
+  },
+
+  puzzle_door: {
+    text: `符文石门上刻着一道谜题：\n\n「我无嘴却能吞噬万物，\n  我无形却能遮蔽光明，\n  我是谁？」\n\n下方有三个符文可以按压。`,
+    choices: [
+      { text:'🌑 「黑暗」', next:'puzzle_correct', hint:'我是黑暗' },
+      { text:'🔥 「火焰」', next:'puzzle_wrong' },
+      { text:'💀 「死亡」', next:'puzzle_wrong' },
+    ]
+  },
+
+  puzzle_correct: {
+    text: `符文发出蓝色的光芒，石门缓缓升起。\n\n门后是一条向上延伸的阶梯——那是通往外界的路！新鲜的空气扑面而来，带着泥土和青草的气息。`,
+    effect: s => { s.flags.solvedPuzzle = true; },
+    choices: [
+      { text:'🏃 奔向自由！', next:'ending_escape' },
+      { text:'🔙 不，先回去看看还有什么', next:'deep_hall' },
+    ]
+  },
+
+  puzzle_wrong: {
+    text: `符文爆发出暗红色的电光，你被一股力量击退！\n\n-15 HP`,
+    effect: s => { s.hp = Math.max(1, s.hp - 15); },
+    choices: [
+      { text:'🔄 再试一次', next:'puzzle_door', cond:s=>s.hp>0 },
+      { text:'🕳️ 去探索侧边通道', next:'side_passage' },
+      { text:'💀 ……', next:'ending_death', cond:s=>s.hp<=0 },
+    ]
+  },
+
+  side_passage: {
+    text: `侧边通道阴冷潮湿，水滴从顶部的裂缝滴落。走了大约五分钟，你发现墙上有一道几乎看不见的裂缝——这似乎是一条密道的入口。`,
+    choices: [
+      { text:'🕳️ 挤进裂缝', next:'secret_passage' },
+      { text:'🔙 返回大厅', next:'deep_hall' },
+    ]
+  },
+
+  secret_passage: {
+    text: `这条密道蜿蜒曲折，墙壁上满是古老的雕刻。你沿着它走了很久，直到一个岔路口：\n\n左边似乎通向地牢更深处，隐隐有咆哮声传来。右边则是一段向上的阶梯，有微风从上方吹来。`,
+    choices: [
+      { text:'⬅️ 向更深处探索', next:'boss_room', hint:'危险但可能有宝藏' },
+      { text:'➡️ 走上阶梯', next:'ending_escape' },
+    ]
+  },
+
+  boss_room: {
+    text: `密道的尽头是一个巨大的洞窟。洞窟中央，一只巨大的暗影生物盘踞在堆积如山的金币和宝物之上——暗影领主。\n\n它的无数只眼睛同时转向你，发出令人毛骨悚然的嘶吼。终于到了最后的决战。`,
+    battle: 'shadow',
+    choices: []
+  },
+  'boss_room_after_win': {
+    text: `暗影领主发出最后的哀嚎，庞大的身躯化为黑烟消散。那些被它吞噬的灵魂终于得到了安息。\n\n洞窟里的宝物足够你富足一生——更重要的是，你在它的巢穴中发现了一条直接通往外界的通道。`,
+    effect: s => { s.gold += 200; s.flags.killedBoss = true; },
+    choices: [
+      { text:'👑 带着荣耀和财富离开', next:'ending_treasure' },
+    ]
+  },
+  'boss_room_after_flee': {
+    text: `你拼命逃离了暗影领主的巢穴——能活着出来已经是万幸。`,
+    choices: [
+      { text:'➡️ 走向阶梯', next:'ending_escape' },
+    ]
+  },
+
+  treasure_room: {
+    text: `密室中堆满了金光闪闪的宝藏——邪教徒们多年来搜刮的财富。金币、宝石、古老的魔法物品……`,
+    effect: s => { s.gold += 300; },
+    choices: [
+      { text:'🤑 拿上尽可能多的财宝', next:'ending_treasure' },
+    ]
+  },
+
+  // ---- 结局 ----
+  ending_escape: {
+    text: `你终于走出了地牢。\n\n阳光刺痛了你的双眼——这是你见过的最美的光芒。远处的山峦在晨雾中若隐若现，鸟儿在枝头歌唱。\n\n你活下来了。`,
+    ending: { type:'good', title:'重见天日', icon:'🌅',
+      color: '#f39c12',
+      desc: '你成功逃出了深渊地牢。虽然身上满是伤痕，但自由的空气比什么都珍贵。\n\n这段经历会成为你佣兵生涯中最传奇的故事——如果你决定继续做佣兵的话。' }
+  },
+
+  ending_death: {
+    text: `黑暗吞噬了一切。\n\n你的意识逐渐沉入无尽的深渊。或许，这座地牢本就是你的坟墓。`,
+    ending: { type:'bad', title:'葬身地牢', icon:'💀',
+      color: '#c0392b',
+      desc: '你的冒险在此终结。深渊地牢又多了一个永远无法离开的灵魂。\n\n或许下次……换一条路走？' }
+  },
+
+  ending_treasure: {
+    text: `你带着数不尽的财富走出了地牢。\n\n暗影领主的陨落和邪教徒的覆灭让你成为了传奇。巴里克（如果你见过他）成了你的好友，你们一起用这笔财富在城里开了一家酒馆——\n\n——就叫「深渊之息」。`,
+    ending: { type:'best', title:'富可敌国', icon:'👑',
+      color: '#f1c40f',
+      desc: '你不仅逃脱了地牢，还获得了惊人的财富。传说中的「深渊之息」酒馆至今仍在营业，据说老板偶尔会向后辈讲述那段冒险……\n\n🏆 最佳结局！' }
+  },
+
+};
+
+// ==================== 场景渲染 ====================
+function goToScene(sceneId) {
+  if (isTyping) { clearTimeout(typingTimer); isTyping = false; }
+
+  gameState.scene = sceneId;
+  gameState.turnCount++;
+  const scene = SCENES[sceneId];
+
+  if (!scene) {
+    storyText.textContent = `⚠️ 场景 "${sceneId}" 未定义。这是一个 bug，请报告。`;
+    return;
+  }
+
+  // 执行场景效果
+  if (scene.effect) { scene.effect(gameState); }
+
+  // 结局处理
+  if (scene.ending) {
+    showEnding(scene.ending);
+    return;
+  }
+
+  // 战斗处理
+  if (scene.battle) {
+    renderScene(scene);
+    startBattle(scene.battle);
+    return;
+  }
+
+  // 普通场景
+  renderScene(scene);
+  updateStatusBar();
+  renderInventory();
+  autoSave();
+}
+
+function renderScene(scene) {
+  typeWriter(scene.text, () => {
+    renderChoices(scene.choices || []);
+  });
+}
+
+function renderChoices(choices) {
+  choicesDiv.innerHTML = '';
+
+  // 过滤条件
+  const available = choices.filter(c => {
+    if (c.cond && !c.cond(gameState)) return false;
+    return true;
+  });
+
+  if (available.length === 0) {
+    choicesDiv.innerHTML = '<div style="text-align:center;color:var(--text-dim);padding:20px;">— 前方没有路了 —</div>';
+    return;
+  }
+
+  available.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.innerHTML = c.text + (c.hint ? `<span class="choice-hint">${c.hint}</span>` : '');
+    btn.addEventListener('click', () => {
+      if (isTyping) {
+        skipTyping();
+        // 跳过打字后等一帧再跳转
+        setTimeout(() => goToScene(c.next), 100);
+      } else {
+        goToScene(c.next);
+      }
+    });
+    // 延迟动画
+    btn.style.animation = `fadeIn 0.3s ease ${i * 0.08}s both`;
+    choicesDiv.appendChild(btn);
+  });
+}
+
+function showEnding(ending) {
+  gameScreen.classList.remove('active');
+  endingScreen.classList.add('active');
+  $('ending-icon').textContent = ending.icon;
+  $('ending-title').textContent = ending.title;
+  $('ending-title').style.color = ending.color;
+  $('ending-text').textContent = ending.desc;
+  $('ending-stats').innerHTML = `
+    最终状态：❤️ ${gameState.hp} ｜ ⚔️ ${gameState.atk} ｜ 🪙 ${gameState.gold} ｜ 回合数：${gameState.turnCount}
+  `;
+  // 清除存档（结局后重来）
+  localStorage.removeItem('dungeon_save');
+}
+
+// ==================== 存档系统 ====================
+function autoSave() {
+  try {
+    const saveData = JSON.parse(JSON.stringify(gameState));
+    saveData._timestamp = Date.now();
+    localStorage.setItem('dungeon_save', JSON.stringify(saveData));
+  } catch(e) {
+    // localStorage 不可用，静默失败
+  }
+}
+
+function hasSave() {
+  try {
+    return localStorage.getItem('dungeon_save') !== null;
+  } catch(e) { return false; }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem('dungeon_save');
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data.scene) return false;
+    gameState = data;
+    return true;
+  } catch(e) { return false; }
+}
+
+// ==================== 事件绑定 ====================
+btnNew.addEventListener('click', () => {
+  gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  startScreen.classList.add('hidden');
+  gameScreen.classList.add('active');
+  endingScreen.classList.remove('active');
+  updateStatusBar();
+  renderInventory();
+  invPanel.classList.remove('active');
+  battleArea.classList.remove('active');
+  battleActive = false;
+  goToScene('cell_start');
+});
+
+btnContinue.addEventListener('click', () => {
+  if (!loadGame()) return;
+  startScreen.classList.add('hidden');
+  gameScreen.classList.add('active');
+  endingScreen.classList.remove('active');
+  updateStatusBar();
+  renderInventory();
+  invPanel.classList.remove('active');
+  battleArea.classList.remove('active');
+  battleActive = false;
+  goToScene(gameState.scene);
+});
+
+btnRestart.addEventListener('click', () => {
+  gameState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  endingScreen.classList.remove('active');
+  gameScreen.classList.add('active');
+  updateStatusBar();
+  renderInventory();
+  invPanel.classList.remove('active');
+  battleArea.classList.remove('active');
+  battleActive = false;
+  goToScene('cell_start');
+});
+
+// 背包切换
+$('inventory-toggle').addEventListener('click', () => {
+  invPanel.classList.toggle('active');
+});
+
+// ==================== 初始化 ====================
+function init() {
+  updateStatusBar();
+  renderInventory();
+
+  // 检查存档
+  if (hasSave()) {
+    btnContinue.style.display = 'block';
+    try {
+      const raw = localStorage.getItem('dungeon_save');
+      const data = JSON.parse(raw);
+      if (data._timestamp) {
+        const t = new Date(data._timestamp);
+        btnContinue.textContent = `📜 继续冒险 (${t.toLocaleDateString()} ${t.toLocaleTimeString()})`;
+      }
+    } catch(e) {}
+  }
+}
+
+init();
+
+})();
+</script>
+
+</body>
+</html>
